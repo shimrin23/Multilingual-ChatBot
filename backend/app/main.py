@@ -1,13 +1,26 @@
+from contextlib import asynccontextmanager
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import check_db_health
+from app.db import check_db_health, get_db, init_db
+from app.models import Document
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialize database tables on application startup."""
+    init_db()
+    yield
+
 
 app = FastAPI(
     title="SLTB Procurement RAG Chatbot",
     version="0.1.0",
     description="Multilingual RAG API (English, Sinhala, Tamil) for SLTB procurement documents.",
+    lifespan=lifespan,
 )
 
 
@@ -47,3 +60,20 @@ async def health() -> dict:
         "database": db_status,
         "ollama": ollama_status,
     }
+
+
+@app.get("/documents")
+def list_documents(db: Session = Depends(get_db)) -> list[dict]:
+    """List all ingested documents stored in PostgreSQL."""
+    docs = db.scalars(select(Document).order_by(Document.created_at.desc())).all()
+    return [
+        {
+            "id": d.id,
+            "filename": d.filename,
+            "file_type": d.file_type,
+            "language": d.language,
+            "page_count": d.page_count,
+            "created_at": d.created_at.isoformat(),
+        }
+        for d in docs
+    ]

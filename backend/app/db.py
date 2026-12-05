@@ -1,12 +1,23 @@
 from collections.abc import Generator
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
 # pool_pre_ping=True checks stale connections before reusing them
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+class Base(DeclarativeBase):
+    """Base class for all SQLAlchemy ORM models."""
+
+
+def init_db() -> None:
+    """Create database tables and indexes if they do not already exist."""
+    import app.models  # noqa: F401 - ensures models are registered on Base.metadata
+
+    Base.metadata.create_all(bind=engine)
 
 
 def get_db() -> Generator[Session, None, None]:

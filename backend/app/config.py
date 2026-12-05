@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5433
     ollama_base_url: str = "http://localhost:11434"
+    ollama_embed_model: str = "nomic-embed-text"
+    ollama_chat_model: str = "llama3.2:3b"
+    embedding_dim: int = 768
 
     model_config = SettingsConfigDict(
         env_file=ROOT_ENV_PATH,
