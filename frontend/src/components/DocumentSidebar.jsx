@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -32,6 +32,12 @@ export default function DocumentSidebar({
   const [errorMsg, setErrorMsg] = useState("");
   const fileInputRef = useRef(null);
 
+  useEffect(() => {
+    if (!statusMsg) return;
+    const timer = setTimeout(() => setStatusMsg(""), 4000);
+    return () => clearTimeout(timer);
+  }, [statusMsg]);
+
   function handleFileSelect(file) {
     if (!file) return;
     setSelectedFile(file);
@@ -56,8 +62,7 @@ export default function DocumentSidebar({
     try {
       const result = await onUpload(selectedFile);
       setStatusMsg(
-        `Indexed "${result.filename}" (${result.chunk_count} chunks${
-          result.ocr_pages > 0 ? `, ${result.ocr_pages} OCR pages` : ""
+        `Indexed "${result.filename}" (${result.chunk_count} chunks${result.ocr_pages > 0 ? `, ${result.ocr_pages} OCR pages` : ""
         }).`
       );
       setSelectedFile(null);
@@ -79,9 +84,8 @@ export default function DocumentSidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-80 flex-col border-r border-slate-200 bg-white transition-transform duration-200 md:static md:translate-x-0 ${
-          isOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed inset-y-0 left-0 z-30 flex w-80 flex-col border-r border-slate-200 bg-white transition-transform duration-200 md:static md:translate-x-0 ${isOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -113,11 +117,10 @@ export default function DocumentSidebar({
               onDragLeave={() => setDragging(false)}
               onDrop={handleDrop}
               onClick={() => !uploading && fileInputRef.current?.click()}
-              className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition-colors ${
-                dragging
-                  ? "border-sltb-600 bg-sltb-50"
-                  : "border-slate-300 bg-slate-50/70 hover:border-sltb-600/60 hover:bg-slate-50"
-              }`}
+              className={`cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition-colors ${dragging
+                ? "border-sltb-600 bg-sltb-50"
+                : "border-slate-300 bg-slate-50/70 hover:border-sltb-600/60 hover:bg-slate-50"
+                }`}
             >
               <input
                 ref={fileInputRef}
@@ -166,9 +169,19 @@ export default function DocumentSidebar({
           </form>
 
           {statusMsg && (
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-              <span>{statusMsg}</span>
+            <div className="flex items-start justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span>{statusMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusMsg("")}
+                className="rounded p-0.5 text-emerald-600 hover:bg-emerald-100"
+                aria-label="Dismiss message"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
 

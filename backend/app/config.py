@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     postgres_port: int = 5433
     ollama_base_url: str = "http://localhost:11434"
     ollama_embed_model: str = "nomic-embed-text"
-    ollama_chat_model: str = "llama3.2:3b"
+    ollama_chat_model: str = "gemma3:4b"
     embedding_dim: int = 768
     tesseract_cmd: str | None = None
     ocr_languages: str = "eng+sin+tam"

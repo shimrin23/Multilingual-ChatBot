@@ -60,7 +60,17 @@ def build_rag_messages(
         )
 
     context_text = "\n\n---\n\n".join(context_blocks)
-    language_instruction = f"\nRequested reply language: {language}" if language else ""
+    if language:
+        language_instruction = (
+            f"\n\nIMPORTANT: You MUST write your entire final answer in {language} "
+            f"(even if the context excerpts are in another language). Keep [Source N] citations as-is."
+        )
+    else:
+        language_instruction = (
+            "\n\nIMPORTANT: Write your answer in the exact same language and script "
+            "as the Question above (English, Sinhala, or Tamil)."
+        )
+
     user_content = (
         f"Context:\n{context_text}\n\n"
         f"Question: {question}{language_instruction}"
