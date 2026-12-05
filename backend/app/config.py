@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     ollama_embed_model: str = "nomic-embed-text"
     ollama_chat_model: str = "llama3.2:3b"
     embedding_dim: int = 768
+    tesseract_cmd: str | None = None
+    ocr_languages: str = "eng+sin+tam"
 
     model_config = SettingsConfigDict(
         env_file=ROOT_ENV_PATH,

@@ -1,12 +1,17 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 import httpx
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from pytesseract import TesseractNotFoundError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import check_db_health, get_db, init_db
-from app.models import Document
+from app.models import Document, DocumentChunk
+from app.services.chunker import chunk_pages
+from app.services.embeddings import generate_embeddings
+from app.services.extractor import extract_text_from_file
 
 
 @asynccontextmanager
@@ -77,3 +82,87 @@ def list_documents(db: Session = Depends(get_db)) -> list[dict]:
         }
         for d in docs
     ]
+
+
+@app.post("/documents/upload")
+async def upload_document(
+    file: UploadFile = File(...),
+    language: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Extract text (with OCR fallback), chunk, embed, and store a procurement document."""
+    filename = file.filename or "untitled"
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        pages = extract_text_from_file(filename, file_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except TesseractNotFoundError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Tesseract OCR executable not found. Install Tesseract-OCR and set "
+                "TESSERACT_CMD in .env if it is not in PATH."
+            ),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Text extraction failed: {exc}") from exc
+
+    chunks = chunk_pages(pages)
+    if not chunks:
+        raise HTTPException(
+            status_code=400,
+            detail="No readable text could be extracted from the uploaded file.",
+        )
+
+    try:
+        embeddings = await generate_embeddings([c.content for c in chunks])
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Embedding generation failed: {exc}") from exc
+
+    file_type = Path(filename).suffix.lstrip(".").lower() or "unknown"
+    page_numbers = [p.page_number for p in pages if p.page_number is not None]
+    doc = Document(
+        filename=filename,
+        file_type=file_type,
+        language=language,
+        page_count=max(page_numbers) if page_numbers else None,
+    )
+    doc.chunks = [
+        DocumentChunk(
+            chunk_index=chunk.chunk_index,
+            page_number=chunk.page_number,
+            content=chunk.content,
+            embedding=embedding,
+        )
+        for chunk, embedding in zip(chunks, embeddings, strict=True)
+    ]
+
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+
+    return {
+        "id": doc.id,
+        "filename": doc.filename,
+        "file_type": doc.file_type,
+        "language": doc.language,
+        "page_count": doc.page_count,
+        "chunk_count": len(chunks),
+        "ocr_pages": sum(1 for p in pages if p.used_ocr),
+    }
+
+
+@app.delete("/documents/{document_id}")
+def delete_document(document_id: int, db: Session = Depends(get_db)) -> dict:
+    """Delete a document and all of its chunks from PostgreSQL."""
+    doc = db.get(Document, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    db.delete(doc)
+    db.commit()
+    return {"deleted": True, "id": document_id, "filename": doc.filename}
