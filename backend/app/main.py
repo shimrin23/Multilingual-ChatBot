@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from pytesseract import TesseractNotFoundError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,9 +10,11 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import check_db_health, get_db, init_db
 from app.models import Document, DocumentChunk
+from app.schemas import ChatRequest, ChatResponse, SourceReference
 from app.services.chunker import chunk_pages
 from app.services.embeddings import generate_embeddings
 from app.services.extractor import extract_text_from_file
+from app.services.rag import build_rag_messages, generate_chat_answer, retrieve_relevant_chunks
 
 
 @asynccontextmanager
@@ -22,10 +25,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="SLTB Procurement RAG Chatbot",
+    title="Multilingual Document & PDF Chatbot",
     version="0.1.0",
-    description="Multilingual RAG API (English, Sinhala, Tamil) for SLTB procurement documents.",
+    description="Multilingual RAG API (English, Sinhala, Tamil) for PDF, DOCX, TXT, and scanned image documents.",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -46,7 +57,7 @@ async def check_ollama_health() -> dict:
 @app.get("/")
 def root() -> dict:
     """Basic root endpoint to confirm the API server is reachable."""
-    return {"message": "SLTB Procurement RAG Chatbot API is running"}
+    return {"message": "Multilingual Document & PDF Chatbot API is running"}
 
 
 @app.get("/health")
@@ -166,3 +177,49 @@ def delete_document(document_id: int, db: Session = Depends(get_db)) -> dict:
     db.delete(doc)
     db.commit()
     return {"deleted": True, "id": document_id, "filename": doc.filename}
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
+    """Answer a user question using semantic search over SLTB documents and Ollama."""
+    try:
+        query_embedding = (await generate_embeddings([request.question]))[0]
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to embed question via Ollama: {exc}",
+        ) from exc
+
+    chunks = retrieve_relevant_chunks(db, query_embedding=query_embedding, top_k=request.top_k)
+    if not chunks:
+        return ChatResponse(
+            answer="No documents have been uploaded yet. Please upload a PDF, DOCX, TXT, or image first.",
+            sources=[],
+        )
+
+    messages = build_rag_messages(
+        question=request.question,
+        chunks=chunks,
+        language=request.language,
+    )
+
+    try:
+        answer = await generate_chat_answer(messages)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to generate answer via Ollama: {exc}",
+        ) from exc
+
+    sources = [
+        SourceReference(
+            source_number=item["source_number"],
+            document_id=item["document_id"],
+            filename=item["filename"],
+            page_number=item["page_number"],
+            similarity=item["similarity"],
+            snippet=item["content"][:220] + ("..." if len(item["content"]) > 220 else ""),
+        )
+        for item in chunks
+    ]
+    return ChatResponse(answer=answer, sources=sources)

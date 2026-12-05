@@ -1,0 +1,50 @@
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+async function handleResponse(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Request failed with status ${res.status}`);
+  }
+  return data;
+}
+
+export async function fetchHealth() {
+  const res = await fetch(`${API_BASE}/health`);
+  return handleResponse(res);
+}
+
+export async function fetchDocuments() {
+  const res = await fetch(`${API_BASE}/documents`);
+  return handleResponse(res);
+}
+
+export async function uploadDocument(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(`${API_BASE}/documents/upload`, {
+    method: "POST",
+    body: formData,
+  });
+  return handleResponse(res);
+}
+
+export async function deleteDocument(documentId) {
+  const res = await fetch(`${API_BASE}/documents/${documentId}`, {
+    method: "DELETE",
+  });
+  return handleResponse(res);
+}
+
+export async function sendChatMessage({ question, language, topK = 5 }) {
+  const payload = {
+    question,
+    top_k: topK,
+    language: language === "Auto" ? null : language,
+  };
+  const res = await fetch(`${API_BASE}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
