@@ -18,6 +18,14 @@ def init_db() -> None:
     import app.models  # noqa: F401 - ensures models are registered on Base.metadata
 
     Base.metadata.create_all(bind=engine)
+    # Safely add new columns to existing tables without losing indexed documents
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "ALTER TABLE documents ADD COLUMN IF NOT EXISTS "
+                "tag VARCHAR(50) NOT NULL DEFAULT 'General'"
+            )
+        )
 
 
 def get_db() -> Generator[Session, None, None]:

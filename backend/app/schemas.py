@@ -10,6 +10,14 @@ class ChatRequest(BaseModel):
         default=None,
         description="Optional reply language override (e.g., 'English', 'Sinhala', 'Tamil').",
     )
+    tag: str | None = Field(
+        default=None,
+        description="Optional single Knowledge Base tag to restrict document search.",
+    )
+    tags: list[str] | None = Field(
+        default=None,
+        description="Optional list of Knowledge Base tags to restrict document search.",
+    )
 
 
 class SourceReference(BaseModel):
@@ -37,6 +45,12 @@ class UrlIngestRequest(BaseModel):
     language: str = Field(
         default="English",
         description="Summary language: English, Sinhala, or Tamil.",
+    )
+    tag: str = Field(
+        default="Web",
+        min_length=1,
+        max_length=50,
+        description="Knowledge Base tag for the imported page.",
     )
     summarize: bool = True
     import_to_kb: bool = True

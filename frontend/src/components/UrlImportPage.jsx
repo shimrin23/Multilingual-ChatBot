@@ -9,14 +9,17 @@ import {
   Globe,
   Link2,
   Loader2,
+  MessageSquare,
   Sparkles,
+  Tag,
 } from "lucide-react";
 
 const LANGUAGES = ["English", "Sinhala", "Tamil"];
 
-export default function UrlImportPage({ onIngestUrl }) {
+export default function UrlImportPage({ onIngestUrl, onChatWithTag }) {
   const [url, setUrl] = useState("");
   const [language, setLanguage] = useState("English");
+  const [tag, setTag] = useState("Web");
   const [summarize, setSummarize] = useState(true);
   const [importToKb, setImportToKb] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -37,6 +40,7 @@ export default function UrlImportPage({ onIngestUrl }) {
       const data = await onIngestUrl({
         url: trimmed,
         language,
+        tag: tag.trim() || "Web",
         summarize,
         importToKb,
       });
@@ -123,6 +127,18 @@ export default function UrlImportPage({ onIngestUrl }) {
                   ))}
                 </select>
               </div>
+
+              <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm sm:w-36">
+                <Tag className="h-4 w-4 shrink-0 text-slate-500" />
+                <input
+                  type="text"
+                  value={tag}
+                  onChange={(e) => setTag(e.target.value)}
+                  placeholder="Tag (e.g. Web)"
+                  disabled={loading}
+                  className="w-full bg-transparent text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -194,10 +210,20 @@ export default function UrlImportPage({ onIngestUrl }) {
                 </div>
 
                 {result.imported && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Imported ({result.chunk_count} chunks)
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Imported ({result.chunk_count} chunks)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChatWithTag?.(tag.trim() || "Web")}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-sltb-700 px-3 py-1 text-xs font-semibold text-white transition hover:bg-sltb-800"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Chat with [{tag.trim() || "Web"}]
+                    </button>
+                  </div>
                 )}
               </div>
 

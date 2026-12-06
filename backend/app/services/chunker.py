@@ -12,9 +12,19 @@ class ChunkData:
     content: str
 
 
+def _sanitize_text(text: str) -> str:
+    """Remove NUL bytes and C0/C1 control characters rejected by PostgreSQL UTF-8."""
+    cleaned_chars = [
+        ch
+        for ch in text
+        if (ord(ch) >= 32 or ch in "\n\r\t") and not (127 <= ord(ch) <= 159)
+    ]
+    return " ".join("".join(cleaned_chars).split())
+
+
 def _split_text(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
     """Split text into overlapping windows, preferring whitespace boundaries."""
-    cleaned = " ".join(text.split())
+    cleaned = _sanitize_text(text)
     if not cleaned:
         return []
     if len(cleaned) <= chunk_size:

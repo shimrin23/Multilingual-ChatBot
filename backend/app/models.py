@@ -15,6 +15,9 @@ class Document(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     file_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    tag: Mapped[str] = mapped_column(
+        String(50), nullable=False, server_default="General", index=True
+    )
     language: Mapped[str | None] = mapped_column(String(20), nullable=True)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(

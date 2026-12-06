@@ -18,15 +18,18 @@ def retrieve_relevant_chunks(
     db: Session,
     query_embedding: list[float],
     top_k: int = 5,
+    tags: list[str] | None = None,
 ) -> list[dict]:
-    """Find the top-k most semantically similar chunks using pgvector cosine distance."""
+    """Find the top-k most semantically similar chunks, optionally filtered by document tags."""
     distance_expr = DocumentChunk.embedding.cosine_distance(query_embedding)
     stmt = (
         select(DocumentChunk, Document, distance_expr.label("distance"))
         .join(Document, DocumentChunk.document_id == Document.id)
-        .order_by(distance_expr.asc())
-        .limit(top_k)
     )
+    if tags:
+        stmt = stmt.where(Document.tag.in_(tags))
+
+    stmt = stmt.order_by(distance_expr.asc()).limit(top_k)
     rows = db.execute(stmt).all()
 
     results: list[dict] = []

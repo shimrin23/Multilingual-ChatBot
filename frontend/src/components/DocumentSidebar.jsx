@@ -5,10 +5,13 @@ import {
   FileText,
   FolderOpen,
   Loader2,
+  Tag,
   Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
+
+const SUGGESTED_TAGS = ["General", "SLTB", "HR", "Study", "Legal", "Web"];
 
 function formatBytes(bytes) {
   if (!bytes) return "";
@@ -19,6 +22,9 @@ function formatBytes(bytes) {
 
 export default function DocumentSidebar({
   documents,
+  selectedTags,
+  onToggleTag,
+  onClearTags,
   onUpload,
   onDelete,
   loading,
@@ -26,6 +32,7 @@ export default function DocumentSidebar({
   onClose,
 }) {
   const [selectedFile, setSelectedFile] = useState(null);
+  const [uploadTag, setUploadTag] = useState("General");
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
@@ -60,9 +67,10 @@ export default function DocumentSidebar({
     setErrorMsg("");
     setStatusMsg("");
     try {
-      const result = await onUpload(selectedFile);
+      const result = await onUpload(selectedFile, uploadTag.trim() || "General");
       setStatusMsg(
-        `Indexed "${result.filename}" (${result.chunk_count} chunks${result.ocr_pages > 0 ? `, ${result.ocr_pages} OCR pages` : ""
+        `Indexed "${result.filename}" under [${result.tag}] (${result.chunk_count} chunks${
+          result.ocr_pages > 0 ? `, ${result.ocr_pages} OCR pages` : ""
         }).`
       );
       setSelectedFile(null);
@@ -152,6 +160,24 @@ export default function DocumentSidebar({
               )}
             </div>
 
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+              <Tag className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input
+                type="text"
+                list="kb-tag-suggestions"
+                value={uploadTag}
+                onChange={(e) => setUploadTag(e.target.value)}
+                placeholder="Knowledge Base tag (e.g. General)"
+                disabled={uploading}
+                className="w-full bg-transparent text-xs text-slate-700 placeholder-slate-400 focus:outline-none"
+              />
+              <datalist id="kb-tag-suggestions">
+                {SUGGESTED_TAGS.map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </div>
+
             <button
               type="submit"
               disabled={!selectedFile || uploading}
@@ -193,11 +219,54 @@ export default function DocumentSidebar({
           )}
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Indexed Documents ({documents.length})
+                Knowledge Bases ({documents.length})
               </h3>
+              {selectedTags.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearTags}
+                  className="text-[11px] font-semibold text-sltb-700 hover:underline"
+                >
+                  Select All
+                </button>
+              )}
             </div>
+
+            {documents.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={onClearTags}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    selectedTags.length === 0
+                      ? "bg-sltb-700 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  All ({documents.length})
+                </button>
+                {[...new Set(documents.map((d) => d.tag || "General"))].map((t) => {
+                  const active = selectedTags.includes(t);
+                  const count = documents.filter((d) => (d.tag || "General") === t).length;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => onToggleTag(t)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        active
+                          ? "bg-sltb-700 text-white shadow-sm"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {t} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {loading ? (
               <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
@@ -206,11 +275,17 @@ export default function DocumentSidebar({
               </div>
             ) : documents.length === 0 ? (
               <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
-                No documents indexed yet. Upload a procurement file above to begin.
+                No documents indexed yet. Upload a file above to begin.
               </p>
             ) : (
               <ul className="space-y-2">
-                {documents.map((doc) => (
+                {documents
+                  .filter(
+                    (doc) =>
+                      selectedTags.length === 0 ||
+                      selectedTags.includes(doc.tag || "General")
+                  )
+                  .map((doc) => (
                   <li
                     key={doc.id}
                     className="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm transition hover:border-slate-300"
@@ -221,10 +296,13 @@ export default function DocumentSidebar({
                         <p className="truncate text-xs font-semibold text-slate-800" title={doc.filename}>
                           {doc.filename}
                         </p>
-                        <p className="text-[11px] text-slate-500">
-                          {doc.file_type.toUpperCase()}
-                          {doc.page_count ? ` • ${doc.page_count} pages` : ""}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          <span className="rounded bg-sltb-50 px-1.5 py-0.2 font-medium text-sltb-700">
+                            {doc.tag || "General"}
+                          </span>
+                          <span>{doc.file_type.toUpperCase()}</span>
+                          {doc.page_count ? <span>• {doc.page_count}p</span> : null}
+                        </div>
                       </div>
                     </div>
                     <button

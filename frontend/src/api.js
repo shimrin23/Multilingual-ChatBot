@@ -18,9 +18,10 @@ export async function fetchDocuments() {
   return handleResponse(res);
 }
 
-export async function uploadDocument(file) {
+export async function uploadDocument(file, tag = "General") {
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("tag", tag || "General");
   const res = await fetch(`${API_BASE}/documents/upload`, {
     method: "POST",
     body: formData,
@@ -35,11 +36,12 @@ export async function deleteDocument(documentId) {
   return handleResponse(res);
 }
 
-export async function sendChatMessage({ question, language, topK = 5 }) {
+export async function sendChatMessage({ question, language, tags = [], topK = 5 }) {
   const payload = {
     question,
     top_k: topK,
     language: language === "Auto" ? null : language,
+    tags: tags.length > 0 ? tags : null,
   };
   const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",
@@ -52,6 +54,7 @@ export async function sendChatMessage({ question, language, topK = 5 }) {
 export async function ingestOrSummarizeUrl({
   url,
   language = "English",
+  tag = "Web",
   summarize = true,
   importToKb = true,
 }) {
@@ -61,6 +64,7 @@ export async function ingestOrSummarizeUrl({
     body: JSON.stringify({
       url,
       language,
+      tag: tag || "Web",
       summarize,
       import_to_kb: importToKb,
     }),

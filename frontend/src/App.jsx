@@ -26,6 +26,20 @@ export default function App() {
   const [health, setHealth] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Lifted chat state so switching tabs preserves conversation history
+  const [messages, setMessages] = useState([]);
+  const [selectedTags, setSelectedTags] = useState([]);
+
+  function handleToggleTag(tag) {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }
+
+  function handleClearTags() {
+    setSelectedTags([]);
+  }
+
   async function loadInitialData() {
     setLoadingDocs(true);
     try {
@@ -47,8 +61,8 @@ export default function App() {
     loadInitialData();
   }, []);
 
-  async function handleUpload(file) {
-    const result = await uploadDocument(file);
+  async function handleUpload(file, tag) {
+    const result = await uploadDocument(file, tag);
     const docs = await fetchDocuments();
     setDocuments(docs);
     return result;
@@ -68,10 +82,18 @@ export default function App() {
     return result;
   }
 
+  function handleChatWithTag(tag) {
+    setSelectedTags([tag]);
+    setActiveTab("chat");
+  }
+
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
       <DocumentSidebar
         documents={documents}
+        selectedTags={selectedTags}
+        onToggleTag={handleToggleTag}
+        onClearTags={handleClearTags}
         onUpload={handleUpload}
         onDelete={handleDelete}
         loading={loadingDocs}
@@ -103,12 +125,21 @@ export default function App() {
 
         {activeTab === "chat" && (
           <ChatWindow
+            messages={messages}
+            setMessages={setMessages}
+            selectedTags={selectedTags}
+            onClearTags={handleClearTags}
             onSend={sendChatMessage}
             health={health}
             onOpenSidebar={() => setSidebarOpen(true)}
           />
         )}
-        {activeTab === "url" && <UrlImportPage onIngestUrl={handleIngestUrl} />}
+        {activeTab === "url" && (
+          <UrlImportPage
+            onIngestUrl={handleIngestUrl}
+            onChatWithTag={handleChatWithTag}
+          />
+        )}
         {activeTab === "automation" && <AutomationHubPage />}
       </div>
     </div>

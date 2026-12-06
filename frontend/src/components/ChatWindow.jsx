@@ -13,6 +13,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Tag,
   User,
 } from "lucide-react";
 
@@ -72,8 +73,15 @@ function SourceReferences({ sources }) {
   );
 }
 
-export default function ChatWindow({ onSend, health, onOpenSidebar }) {
-  const [messages, setMessages] = useState([]);
+export default function ChatWindow({
+  messages,
+  setMessages,
+  selectedTags,
+  onClearTags,
+  onSend,
+  health,
+  onOpenSidebar,
+}) {
   const [question, setQuestion] = useState("");
   const [language, setLanguage] = useState("Auto");
   const [sending, setSending] = useState(false);
@@ -93,7 +101,7 @@ export default function ChatWindow({ onSend, health, onOpenSidebar }) {
     setSending(true);
 
     try {
-      const data = await onSend({ question: trimmed, language });
+      const data = await onSend({ question: trimmed, language, tags: selectedTags });
       setMessages((prev) => [
         ...prev,
         {
@@ -179,7 +187,25 @@ export default function ChatWindow({ onSend, health, onOpenSidebar }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
+            <Tag className="h-3.5 w-3.5 text-sltb-700" />
+            <span className="font-semibold text-slate-700">
+              {selectedTags.length === 0
+                ? "All Knowledge Bases"
+                : selectedTags.join(", ")}
+            </span>
+            {selectedTags.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearTags}
+                className="ml-1 text-[11px] font-semibold text-sltb-700 hover:underline"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
             <Globe className="h-3.5 w-3.5 text-slate-500" />
             <span className="hidden text-slate-600 sm:inline">Reply:</span>

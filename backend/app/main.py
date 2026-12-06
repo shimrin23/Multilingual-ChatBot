@@ -108,14 +108,18 @@ async def health() -> dict:
 
 
 @app.get("/documents")
-def list_documents(db: Session = Depends(get_db)) -> list[dict]:
-    """List all ingested documents stored in PostgreSQL."""
-    docs = db.scalars(select(Document).order_by(Document.created_at.desc())).all()
+def list_documents(tag: str | None = None, db: Session = Depends(get_db)) -> list[dict]:
+    """List ingested documents stored in PostgreSQL, optionally filtered by tag."""
+    stmt = select(Document).order_by(Document.created_at.desc())
+    if tag:
+        stmt = stmt.where(Document.tag == tag)
+    docs = db.scalars(stmt).all()
     return [
         {
             "id": d.id,
             "filename": d.filename,
             "file_type": d.file_type,
+            "tag": d.tag,
             "language": d.language,
             "page_count": d.page_count,
             "created_at": d.created_at.isoformat(),
@@ -128,6 +132,7 @@ def list_documents(db: Session = Depends(get_db)) -> list[dict]:
 async def upload_document(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
+    tag: str = Form(default="General"),
     db: Session = Depends(get_db),
 ) -> dict:
     """Extract text (with OCR fallback), chunk, embed, and store a procurement document."""
@@ -165,9 +170,11 @@ async def upload_document(
 
     file_type = Path(filename).suffix.lstrip(".").lower() or "unknown"
     page_numbers = [p.page_number for p in pages if p.page_number is not None]
+    clean_tag = tag.strip()[:50] or "General"
     doc = Document(
         filename=filename,
         file_type=file_type,
+        tag=clean_tag,
         language=language,
         page_count=max(page_numbers) if page_numbers else None,
     )
@@ -198,6 +205,7 @@ async def upload_document(
         "id": doc.id,
         "filename": doc.filename,
         "file_type": doc.file_type,
+        "tag": doc.tag,
         "language": doc.language,
         "page_count": doc.page_count,
         "chunk_count": len(chunks),
@@ -236,12 +244,20 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
             detail=f"Failed to embed question via Ollama: {exc}",
         ) from exc
 
-    chunks = retrieve_relevant_chunks(db, query_embedding=query_embedding, top_k=request.top_k)
+    active_tags = request.tags if request.tags else ([request.tag] if request.tag else None)
+    chunks = retrieve_relevant_chunks(
+        db,
+        query_embedding=query_embedding,
+        top_k=request.top_k,
+        tags=active_tags,
+    )
     if not chunks:
-        return ChatResponse(
-            answer="No documents have been uploaded yet. Please upload a PDF, DOCX, TXT, or image first.",
-            sources=[],
+        scope_msg = (
+            f"No documents found under selected Knowledge Base(s): {', '.join(active_tags)}."
+            if active_tags
+            else "No documents have been uploaded yet. Please upload a PDF, DOCX, TXT, or image first."
         )
+        return ChatResponse(answer=scope_msg, sources=[])
 
     messages = build_rag_messages(
         question=request.question,
@@ -329,9 +345,11 @@ async def ingest_or_summarize_url(
                     status_code=502, detail=f"Embedding generation failed: {exc}"
                 ) from exc
 
+            clean_tag = request.tag.strip()[:50] or "Web"
             doc = Document(
                 filename=title[:255],
                 file_type="url",
+                tag=clean_tag,
                 language=request.language,
                 page_count=1,
             )
