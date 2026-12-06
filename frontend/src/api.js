@@ -36,12 +36,19 @@ export async function deleteDocument(documentId) {
   return handleResponse(res);
 }
 
-export async function sendChatMessage({ question, language, tags = [], topK = 5 }) {
+export async function sendChatMessage({
+  question,
+  language,
+  tags = [],
+  documentIds = [],
+  topK = 5,
+}) {
   const payload = {
     question,
     top_k: topK,
     language: language === "Auto" ? null : language,
     tags: tags.length > 0 ? tags : null,
+    document_ids: documentIds.length > 0 ? documentIds : null,
   };
   const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",

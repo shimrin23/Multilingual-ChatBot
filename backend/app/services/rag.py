@@ -1,5 +1,5 @@
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -19,14 +19,19 @@ def retrieve_relevant_chunks(
     query_embedding: list[float],
     top_k: int = 5,
     tags: list[str] | None = None,
+    document_ids: list[int] | None = None,
 ) -> list[dict]:
-    """Find the top-k most semantically similar chunks, optionally filtered by document tags."""
+    """Find the top-k most semantically similar chunks, optionally filtered by tags or document IDs."""
     distance_expr = DocumentChunk.embedding.cosine_distance(query_embedding)
     stmt = (
         select(DocumentChunk, Document, distance_expr.label("distance"))
         .join(Document, DocumentChunk.document_id == Document.id)
     )
-    if tags:
+    if document_ids and tags:
+        stmt = stmt.where(or_(Document.id.in_(document_ids), Document.tag.in_(tags)))
+    elif document_ids:
+        stmt = stmt.where(Document.id.in_(document_ids))
+    elif tags:
         stmt = stmt.where(Document.tag.in_(tags))
 
     stmt = stmt.order_by(distance_expr.asc()).limit(top_k)

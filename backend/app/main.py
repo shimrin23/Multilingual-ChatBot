@@ -250,13 +250,13 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
         query_embedding=query_embedding,
         top_k=request.top_k,
         tags=active_tags,
+        document_ids=request.document_ids,
     )
     if not chunks:
-        scope_msg = (
-            f"No documents found under selected Knowledge Base(s): {', '.join(active_tags)}."
-            if active_tags
-            else "No documents have been uploaded yet. Please upload a PDF, DOCX, TXT, or image first."
-        )
+        if request.document_ids or active_tags:
+            scope_msg = "No matching content found in the selected Knowledge Base(s) or document(s)."
+        else:
+            scope_msg = "No documents have been uploaded yet. Please upload a PDF, DOCX, TXT, or image first."
         return ChatResponse(answer=scope_msg, sources=[])
 
     messages = build_rag_messages(

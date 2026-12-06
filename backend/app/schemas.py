@@ -18,6 +18,10 @@ class ChatRequest(BaseModel):
         default=None,
         description="Optional list of Knowledge Base tags to restrict document search.",
     )
+    document_ids: list[int] | None = Field(
+        default=None,
+        description="Optional list of indexed document IDs to restrict search.",
+    )
 
 
 class SourceReference(BaseModel):
