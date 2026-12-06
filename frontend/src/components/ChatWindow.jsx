@@ -138,7 +138,7 @@ export default function ChatWindow({ onSend, health, onOpenSidebar }) {
   const systemOk = health?.status === "ok";
 
   return (
-    <main className="flex h-screen flex-1 flex-col bg-slate-50">
+    <main className="flex min-h-0 flex-1 flex-col bg-slate-50">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <button

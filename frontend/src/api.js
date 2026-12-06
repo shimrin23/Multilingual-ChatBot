@@ -48,3 +48,22 @@ export async function sendChatMessage({ question, language, topK = 5 }) {
   });
   return handleResponse(res);
 }
+
+export async function ingestOrSummarizeUrl({
+  url,
+  language = "English",
+  summarize = true,
+  importToKb = true,
+}) {
+  const res = await fetch(`${API_BASE}/documents/url`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url,
+      language,
+      summarize,
+      import_to_kb: importToKb,
+    }),
+  });
+  return handleResponse(res);
+}

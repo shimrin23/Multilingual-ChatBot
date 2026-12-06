@@ -1,15 +1,26 @@
 import { useEffect, useState } from "react";
+import { Link2, MessageSquare, Workflow } from "lucide-react";
 import {
   deleteDocument,
   fetchDocuments,
   fetchHealth,
+  ingestOrSummarizeUrl,
   sendChatMessage,
   uploadDocument,
 } from "./api";
+import AutomationHubPage from "./components/AutomationHubPage";
 import ChatWindow from "./components/ChatWindow";
 import DocumentSidebar from "./components/DocumentSidebar";
+import UrlImportPage from "./components/UrlImportPage";
+
+const TABS = [
+  { id: "chat", label: "Document Chat", icon: MessageSquare },
+  { id: "url", label: "URL & Web Import", icon: Link2 },
+  { id: "automation", label: "Automation Hub", icon: Workflow },
+];
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState("chat");
   const [documents, setDocuments] = useState([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [health, setHealth] = useState(null);
@@ -48,6 +59,15 @@ export default function App() {
     setDocuments((prev) => prev.filter((doc) => doc.id !== documentId));
   }
 
+  async function handleIngestUrl(payload) {
+    const result = await ingestOrSummarizeUrl(payload);
+    if (result.imported) {
+      const docs = await fetchDocuments();
+      setDocuments(docs);
+    }
+    return result;
+  }
+
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
       <DocumentSidebar
@@ -58,11 +78,39 @@ export default function App() {
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
-      <ChatWindow
-        onSend={sendChatMessage}
-        health={health}
-        onOpenSidebar={() => setSidebarOpen(true)}
-      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Three-Tab Switcher */}
+        <nav className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
+          <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  activeTab === id
+                    ? "bg-white text-sltb-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        {activeTab === "chat" && (
+          <ChatWindow
+            onSend={sendChatMessage}
+            health={health}
+            onOpenSidebar={() => setSidebarOpen(true)}
+          />
+        )}
+        {activeTab === "url" && <UrlImportPage onIngestUrl={handleIngestUrl} />}
+        {activeTab === "automation" && <AutomationHubPage />}
+      </div>
     </div>
   );
 }
