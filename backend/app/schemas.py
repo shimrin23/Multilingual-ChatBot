@@ -51,3 +51,23 @@ class UrlIngestResponse(BaseModel):
     imported: bool
     document_id: int | None = None
     chunk_count: int = 0
+
+
+class PipelineLogCreate(BaseModel):
+    """Payload to record a custom pipeline or n8n automation event."""
+
+    event_type: str = Field(..., min_length=1, max_length=50)
+    source: str = Field(..., min_length=1, max_length=255)
+    status: str = Field(default="success", max_length=20)
+    details: str | None = None
+
+
+class PipelineLogResponse(BaseModel):
+    """Serialized audit log entry returned to the Automation Hub."""
+
+    id: int
+    event_type: str
+    source: str
+    status: str
+    details: str | None
+    created_at: str

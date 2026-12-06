@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -7,8 +7,11 @@ import {
   ExternalLink,
   Loader2,
   Play,
+  RefreshCw,
+  Trash2,
   Workflow,
 } from "lucide-react";
+import { clearLogs, createLog, fetchLogs } from "../api";
 
 export default function AutomationHubPage() {
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -16,6 +19,25 @@ export default function AutomationHubPage() {
   const [triggering, setTriggering] = useState(false);
   const [triggerResult, setTriggerResult] = useState(null);
   const [triggerError, setTriggerError] = useState("");
+
+  const [logs, setLogs] = useState([]);
+  const [loadingLogs, setLoadingLogs] = useState(true);
+
+  async function loadLogs() {
+    setLoadingLogs(true);
+    try {
+      const data = await fetchLogs();
+      setLogs(data);
+    } catch (err) {
+      console.error("Failed to load pipeline logs:", err);
+    } finally {
+      setLoadingLogs(false);
+    }
+  }
+
+  useEffect(() => {
+    loadLogs();
+  }, []);
 
   async function handleTriggerWebhook(e) {
     e.preventDefault();
@@ -39,11 +61,31 @@ export default function AutomationHubPage() {
         ok: res.ok,
         body: text.slice(0, 500),
       });
+
+      await createLog({
+        event_type: "webhook_trigger",
+        source: trimmed,
+        status: res.ok ? "success" : "error",
+        details: `HTTP ${res.status}`,
+      });
+      await loadLogs();
     } catch (err) {
       setTriggerError(err.message);
+      await createLog({
+        event_type: "webhook_trigger",
+        source: trimmed,
+        status: "error",
+        details: err.message,
+      }).catch(() => {});
+      await loadLogs();
     } finally {
       setTriggering(false);
     }
+  }
+
+  async function handleClearLogs() {
+    await clearLogs();
+    setLogs([]);
   }
 
   return (
@@ -52,7 +94,7 @@ export default function AutomationHubPage() {
         <div>
           <h1 className="text-lg font-bold text-slate-900">Automation Hub</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Control n8n background triggers, test webhooks, and monitor ingestion pipeline status.
+            Control n8n background triggers, test webhooks, and audit ingestion pipeline logs.
           </p>
         </div>
 
@@ -107,9 +149,9 @@ export default function AutomationHubPage() {
               </li>
               <li>
                 <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-800">
-                  POST /chat
+                  POST /logs
                 </code>{" "}
-                — Multilingual RAG answers
+                — Record n8n workflow events
               </li>
             </ul>
           </div>
@@ -189,17 +231,98 @@ export default function AutomationHubPage() {
           )}
         </section>
 
-        {/* Pipeline Audit Logs Placeholder (Step 8B) */}
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-5">
-          <div className="flex items-center gap-2.5 text-slate-700">
-            <Activity className="h-4 w-4 text-sltb-700" />
-            <h2 className="text-sm font-bold">Pipeline Audit Logs</h2>
+        {/* Live Pipeline Audit Logs */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-sltb-700">
+                <Activity className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Pipeline Audit Logs</h2>
+                <p className="text-xs text-slate-500">
+                  Recent file uploads, URL imports, deletions, and webhook runs
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={loadLogs}
+                disabled={loadingLogs}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingLogs ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+              {logs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearLogs}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-slate-500">
-            Ready for Step 8B: once we add the <code className="font-mono">pipeline_logs</code>{" "}
-            table in PostgreSQL, every file upload, URL import, and n8n webhook run will appear
-            here in real time.
-          </p>
+
+          {loadingLogs ? (
+            <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading audit logs...
+            </div>
+          ) : logs.length === 0 ? (
+            <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
+              No pipeline events recorded yet. Upload a document, import a URL, or trigger a
+              webhook to see live logs here.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-400">
+                    <th className="pb-2 pr-3 font-semibold">Event</th>
+                    <th className="pb-2 pr-3 font-semibold">Status</th>
+                    <th className="pb-2 pr-3 font-semibold">Source</th>
+                    <th className="pb-2 pr-3 font-semibold">Details</th>
+                    <th className="pb-2 font-semibold">Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {logs.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 pr-3">
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
+                          {log.event_type}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            log.status === "success"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-800"
+                          }`}
+                        >
+                          {log.status}
+                        </span>
+                      </td>
+                      <td className="max-w-[200px] truncate py-2.5 pr-3 font-medium text-slate-800" title={log.source}>
+                        {log.source}
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-600">{log.details || "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 text-slate-400">
+                        {new Date(log.created_at).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </div>
     </main>

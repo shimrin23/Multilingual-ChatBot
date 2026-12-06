@@ -4,15 +4,17 @@ import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pytesseract import TesseractNotFoundError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import check_db_health, get_db, init_db
-from app.models import Document, DocumentChunk
+from app.models import Document, DocumentChunk, PipelineLog
 from app.schemas import (
     ChatRequest,
     ChatResponse,
+    PipelineLogCreate,
+    PipelineLogResponse,
     SourceReference,
     UrlIngestRequest,
     UrlIngestResponse,
@@ -59,6 +61,26 @@ async def check_ollama_health() -> dict:
             return {"status": "ok", "models": models}
     except Exception as exc:
         return {"status": "error", "detail": str(exc)}
+
+
+def _record_log(
+    db: Session,
+    event_type: str,
+    source: str,
+    status: str,
+    details: str | None = None,
+) -> PipelineLog:
+    """Persist a pipeline audit log entry without interrupting the caller on log failure."""
+    entry = PipelineLog(
+        event_type=event_type[:50],
+        source=source[:255],
+        status=status[:20],
+        details=details,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return entry
 
 
 @app.get("/")
@@ -163,6 +185,15 @@ async def upload_document(
     db.commit()
     db.refresh(doc)
 
+    ocr_pages = sum(1 for p in pages if p.used_ocr)
+    _record_log(
+        db,
+        event_type="file_upload",
+        source=doc.filename,
+        status="success",
+        details=f"{len(chunks)} chunks, {ocr_pages} OCR pages",
+    )
+
     return {
         "id": doc.id,
         "filename": doc.filename,
@@ -170,7 +201,7 @@ async def upload_document(
         "language": doc.language,
         "page_count": doc.page_count,
         "chunk_count": len(chunks),
-        "ocr_pages": sum(1 for p in pages if p.used_ocr),
+        "ocr_pages": ocr_pages,
     }
 
 
@@ -181,9 +212,17 @@ def delete_document(document_id: int, db: Session = Depends(get_db)) -> dict:
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
 
+    filename = doc.filename
     db.delete(doc)
     db.commit()
-    return {"deleted": True, "id": document_id, "filename": doc.filename}
+    _record_log(
+        db,
+        event_type="document_delete",
+        source=filename,
+        status="success",
+        details=f"Deleted document ID {document_id}",
+    )
+    return {"deleted": True, "id": document_id, "filename": filename}
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -248,8 +287,10 @@ async def ingest_or_summarize_url(
     try:
         title, page_text = await fetch_webpage_text(url_str)
     except ValueError as exc:
+        _record_log(db, "url_ingest", url_str, "error", str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
+        _record_log(db, "url_ingest", url_str, "error", f"{type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail=f"Failed to fetch URL: {exc}") from exc
 
     summary: str | None = None
@@ -309,6 +350,17 @@ async def ingest_or_summarize_url(
             document_id = doc.id
             chunk_count = len(chunks)
 
+    _record_log(
+        db,
+        event_type="url_ingest",
+        source=url_str,
+        status="success",
+        details=(
+            f"Summary: {'yes' if summary else 'no'}, "
+            f"Imported: {chunk_count} chunks ({request.language})"
+        ),
+    )
+
     return UrlIngestResponse(
         url=url_str,
         title=title,
@@ -317,3 +369,50 @@ async def ingest_or_summarize_url(
         document_id=document_id,
         chunk_count=chunk_count,
     )
+
+
+@app.get("/logs", response_model=list[PipelineLogResponse])
+def list_logs(limit: int = 50, db: Session = Depends(get_db)) -> list[PipelineLogResponse]:
+    """Return recent pipeline and automation audit logs."""
+    rows = db.scalars(
+        select(PipelineLog).order_by(PipelineLog.created_at.desc()).limit(min(limit, 200))
+    ).all()
+    return [
+        PipelineLogResponse(
+            id=row.id,
+            event_type=row.event_type,
+            source=row.source,
+            status=row.status,
+            details=row.details,
+            created_at=row.created_at.isoformat(),
+        )
+        for row in rows
+    ]
+
+
+@app.post("/logs", response_model=PipelineLogResponse)
+def create_log(payload: PipelineLogCreate, db: Session = Depends(get_db)) -> PipelineLogResponse:
+    """Record a custom pipeline or n8n workflow audit log."""
+    row = _record_log(
+        db,
+        event_type=payload.event_type,
+        source=payload.source,
+        status=payload.status,
+        details=payload.details,
+    )
+    return PipelineLogResponse(
+        id=row.id,
+        event_type=row.event_type,
+        source=row.source,
+        status=row.status,
+        details=row.details,
+        created_at=row.created_at.isoformat(),
+    )
+
+
+@app.delete("/logs")
+def clear_logs(db: Session = Depends(get_db)) -> dict:
+    """Clear all pipeline audit logs."""
+    db.execute(delete(PipelineLog))
+    db.commit()
+    return {"cleared": True}

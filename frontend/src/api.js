@@ -67,3 +67,22 @@ export async function ingestOrSummarizeUrl({
   });
   return handleResponse(res);
 }
+
+export async function fetchLogs(limit = 50) {
+  const res = await fetch(`${API_BASE}/logs?limit=${limit}`);
+  return handleResponse(res);
+}
+
+export async function createLog(payload) {
+  const res = await fetch(`${API_BASE}/logs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function clearLogs() {
+  const res = await fetch(`${API_BASE}/logs`, { method: "DELETE" });
+  return handleResponse(res);
+}
