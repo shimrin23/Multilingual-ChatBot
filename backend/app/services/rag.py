@@ -92,7 +92,7 @@ async def generate_chat_answer(messages: list[dict[str, str]]) -> str:
         "options": {"temperature": 0.2},
     }
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(timeout=300.0) as client:
         response = await client.post(url, json=payload)
         response.raise_for_status()
         data = response.json()

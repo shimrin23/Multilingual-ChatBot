@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 
 class ChatRequest(BaseModel):
@@ -28,3 +28,26 @@ class ChatResponse(BaseModel):
 
     answer: str
     sources: list[SourceReference]
+
+
+class UrlIngestRequest(BaseModel):
+    """Request payload for summarizing and/or importing a web page by URL."""
+
+    url: HttpUrl
+    language: str = Field(
+        default="English",
+        description="Summary language: English, Sinhala, or Tamil.",
+    )
+    summarize: bool = True
+    import_to_kb: bool = True
+
+
+class UrlIngestResponse(BaseModel):
+    """Result of summarizing and/or importing a web page."""
+
+    url: str
+    title: str
+    summary: str | None = None
+    imported: bool
+    document_id: int | None = None
+    chunk_count: int = 0

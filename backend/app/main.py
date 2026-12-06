@@ -10,11 +10,18 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import check_db_health, get_db, init_db
 from app.models import Document, DocumentChunk
-from app.schemas import ChatRequest, ChatResponse, SourceReference
+from app.schemas import (
+    ChatRequest,
+    ChatResponse,
+    SourceReference,
+    UrlIngestRequest,
+    UrlIngestResponse,
+)
 from app.services.chunker import chunk_pages
 from app.services.embeddings import generate_embeddings
-from app.services.extractor import extract_text_from_file
+from app.services.extractor import ExtractedPage, extract_text_from_file
 from app.services.rag import build_rag_messages, generate_chat_answer, retrieve_relevant_chunks
+from app.services.web_scraper import fetch_webpage_text
 
 
 @asynccontextmanager
@@ -223,3 +230,90 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)) -> ChatRespo
         for item in chunks
     ]
     return ChatResponse(answer=answer, sources=sources)
+
+
+@app.post("/documents/url", response_model=UrlIngestResponse)
+async def ingest_or_summarize_url(
+    request: UrlIngestRequest,
+    db: Session = Depends(get_db),
+) -> UrlIngestResponse:
+    """Fetch a web page by URL, optionally summarize it and/or import it into pgvector."""
+    if not request.summarize and not request.import_to_kb:
+        raise HTTPException(
+            status_code=400,
+            detail="Select at least one action: 'summarize' or 'import_to_kb'.",
+        )
+
+    url_str = str(request.url)
+    try:
+        title, page_text = await fetch_webpage_text(url_str)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch URL: {exc}") from exc
+
+    summary: str | None = None
+    if request.summarize:
+        summary_messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a concise multilingual assistant. Summarize the web page accurately "
+                    "using bullet points and key takeaways. You MUST write your entire summary "
+                    f"in {request.language}."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Title: {title}\nURL: {url_str}\n\nContent:\n{page_text[:6000]}",
+            },
+        ]
+        try:
+            summary = await generate_chat_answer(summary_messages)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Summarization failed ({type(exc).__name__}): {exc}",
+            ) from exc
+
+    document_id: int | None = None
+    chunk_count = 0
+    if request.import_to_kb:
+        chunks = chunk_pages([ExtractedPage(page_number=1, text=page_text)])
+        if chunks:
+            try:
+                embeddings = await generate_embeddings([c.content for c in chunks])
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Embedding generation failed: {exc}"
+                ) from exc
+
+            doc = Document(
+                filename=title[:255],
+                file_type="url",
+                language=request.language,
+                page_count=1,
+            )
+            doc.chunks = [
+                DocumentChunk(
+                    chunk_index=chunk.chunk_index,
+                    page_number=chunk.page_number,
+                    content=chunk.content,
+                    embedding=embedding,
+                )
+                for chunk, embedding in zip(chunks, embeddings, strict=True)
+            ]
+            db.add(doc)
+            db.commit()
+            db.refresh(doc)
+            document_id = doc.id
+            chunk_count = len(chunks)
+
+    return UrlIngestResponse(
+        url=url_str,
+        title=title,
+        summary=summary,
+        imported=document_id is not None,
+        document_id=document_id,
+        chunk_count=chunk_count,
+    )
