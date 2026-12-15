@@ -9,12 +9,16 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import check_db_health, get_db, init_db
-from app.models import Document, DocumentChunk, PipelineLog
+from app.models import AutomationPipeline, Document, DocumentChunk, PipelineLog
 from app.schemas import (
     ChatRequest,
     ChatResponse,
+    PipelineCreate,
     PipelineLogCreate,
     PipelineLogResponse,
+    PipelineResponse,
+    PipelineTriggerRequest,
+    PipelineUpdate,
     SourceReference,
     UrlIngestRequest,
     UrlIngestResponse,
@@ -434,3 +438,134 @@ def clear_logs(db: Session = Depends(get_db)) -> dict:
     db.execute(delete(PipelineLog))
     db.commit()
     return {"cleared": True}
+
+
+@app.get("/pipelines", response_model=list[PipelineResponse])
+def list_pipelines(db: Session = Depends(get_db)) -> list[PipelineResponse]:
+    """List all saved n8n pipeline cards."""
+    rows = db.scalars(select(AutomationPipeline).order_by(AutomationPipeline.id.asc())).all()
+    return [
+        PipelineResponse(
+            id=r.id,
+            name=r.name,
+            description=r.description,
+            action_label=r.action_label,
+            webhook_url=r.webhook_url,
+            is_active=r.is_active,
+        )
+        for r in rows
+    ]
+
+
+@app.post("/pipelines", response_model=PipelineResponse)
+def create_pipeline(
+    payload: PipelineCreate, db: Session = Depends(get_db)
+) -> PipelineResponse:
+    """Create a new saved n8n pipeline card."""
+    row = AutomationPipeline(
+        name=payload.name.strip(),
+        description=payload.description.strip(),
+        action_label=payload.action_label.strip(),
+        webhook_url=payload.webhook_url.strip() if payload.webhook_url else None,
+        is_active=payload.is_active,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return PipelineResponse(
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        action_label=row.action_label,
+        webhook_url=row.webhook_url,
+        is_active=row.is_active,
+    )
+
+
+@app.patch("/pipelines/{pipeline_id}", response_model=PipelineResponse)
+def update_pipeline(
+    pipeline_id: int, payload: PipelineUpdate, db: Session = Depends(get_db)
+) -> PipelineResponse:
+    """Update a saved n8n pipeline's webhook URL, active state, or labels."""
+    row = db.get(AutomationPipeline, pipeline_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Pipeline not found.")
+
+    if payload.name is not None:
+        row.name = payload.name.strip()
+    if payload.description is not None:
+        row.description = payload.description.strip()
+    if payload.action_label is not None:
+        row.action_label = payload.action_label.strip()
+    if payload.webhook_url is not None:
+        row.webhook_url = payload.webhook_url.strip() or None
+    if payload.is_active is not None:
+        row.is_active = payload.is_active
+
+    db.commit()
+    db.refresh(row)
+    return PipelineResponse(
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        action_label=row.action_label,
+        webhook_url=row.webhook_url,
+        is_active=row.is_active,
+    )
+
+
+@app.delete("/pipelines/{pipeline_id}")
+def delete_pipeline(pipeline_id: int, db: Session = Depends(get_db)) -> dict:
+    """Delete a saved n8n pipeline card."""
+    row = db.get(AutomationPipeline, pipeline_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Pipeline not found.")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": pipeline_id}
+
+
+@app.post("/pipelines/{pipeline_id}/trigger")
+async def trigger_pipeline(
+    pipeline_id: int,
+    body: PipelineTriggerRequest | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Trigger a saved n8n pipeline webhook from the backend and log the result."""
+    row = db.get(AutomationPipeline, pipeline_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Pipeline not found.")
+    if not row.webhook_url:
+        raise HTTPException(
+            status_code=400,
+            detail="No webhook URL configured yet. Click the settings icon on this card to add one.",
+        )
+
+    # Translate localhost -> host.docker.internal is NOT needed here since FastAPI runs on host
+    payload = body.payload if body else {"pipeline": row.name}
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(row.webhook_url, json=payload)
+        _record_log(
+            db,
+            event_type="pipeline_trigger",
+            source=row.name,
+            status="success" if resp.is_success else "error",
+            details=f"HTTP {resp.status_code}",
+        )
+        return {
+            "status": resp.status_code,
+            "ok": resp.is_success,
+            "body": resp.text[:500],
+        }
+    except Exception as exc:
+        _record_log(
+            db,
+            event_type="pipeline_trigger",
+            source=row.name,
+            status="error",
+            details=f"{type(exc).__name__}: {exc}",
+        )
+        raise HTTPException(
+            status_code=502, detail=f"Webhook call failed ({type(exc).__name__}): {exc}"
+        ) from exc

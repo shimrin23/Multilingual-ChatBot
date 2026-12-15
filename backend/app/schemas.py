@@ -89,3 +89,40 @@ class PipelineLogResponse(BaseModel):
     status: str
     details: str | None
     created_at: str
+
+
+class PipelineCreate(BaseModel):
+    """Payload to create a saved n8n pipeline card."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(..., min_length=1, max_length=255)
+    action_label: str = Field(default="Run Now", min_length=1, max_length=50)
+    webhook_url: str | None = Field(default=None, max_length=500)
+    is_active: bool = True
+
+
+class PipelineUpdate(BaseModel):
+    """Payload to update a saved n8n pipeline card."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, min_length=1, max_length=255)
+    action_label: str | None = Field(default=None, min_length=1, max_length=50)
+    webhook_url: str | None = Field(default=None, max_length=500)
+    is_active: bool | None = None
+
+
+class PipelineResponse(BaseModel):
+    """Serialized saved n8n pipeline card."""
+
+    id: int
+    name: str
+    description: str
+    action_label: str
+    webhook_url: str | None
+    is_active: bool
+
+
+class PipelineTriggerRequest(BaseModel):
+    """Optional JSON payload sent when triggering a saved n8n pipeline."""
+
+    payload: dict = Field(default_factory=dict)

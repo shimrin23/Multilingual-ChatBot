@@ -97,3 +97,42 @@ export async function clearLogs() {
   const res = await fetch(`${API_BASE}/logs`, { method: "DELETE" });
   return handleResponse(res);
 }
+
+export async function fetchPipelines() {
+  const res = await fetch(`${API_BASE}/pipelines`);
+  return handleResponse(res);
+}
+
+export async function createPipeline(payload) {
+  const res = await fetch(`${API_BASE}/pipelines`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function updatePipeline(pipelineId, payload) {
+  const res = await fetch(`${API_BASE}/pipelines/${pipelineId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function deletePipeline(pipelineId) {
+  const res = await fetch(`${API_BASE}/pipelines/${pipelineId}`, {
+    method: "DELETE",
+  });
+  return handleResponse(res);
+}
+
+export async function triggerPipeline(pipelineId, payload = {}) {
+  const res = await fetch(`${API_BASE}/pipelines/${pipelineId}/trigger`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payload }),
+  });
+  return handleResponse(res);
+}

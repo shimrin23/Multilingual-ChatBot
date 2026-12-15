@@ -15,7 +15,8 @@ class Base(DeclarativeBase):
 
 def init_db() -> None:
     """Create database tables and indexes if they do not already exist."""
-    import app.models  # noqa: F401 - ensures models are registered on Base.metadata
+    from sqlalchemy import select
+    from app.models import AutomationPipeline  # noqa: F401 - ensures models are registered
 
     Base.metadata.create_all(bind=engine)
     # Safely add new columns to existing tables without losing indexed documents
@@ -26,6 +27,40 @@ def init_db() -> None:
                 "tag VARCHAR(50) NOT NULL DEFAULT 'General'"
             )
         )
+        conn.execute(
+            text(
+                "ALTER TABLE automation_pipelines "
+                "ALTER COLUMN webhook_url DROP NOT NULL"
+            )
+        )
+
+    # Seed starter n8n pipeline cards once if the table is empty
+    with SessionLocal() as db:
+        existing = db.scalar(select(AutomationPipeline.id).limit(1))
+        if existing is None:
+            db.add_all(
+                [
+                    AutomationPipeline(
+                        name="Folder & Google Drive Watcher",
+                        description="Sync incoming PDFs and docs into your Knowledge Base.",
+                        action_label="Sync Now",
+                        is_active=True,
+                    ),
+                    AutomationPipeline(
+                        name="Telegram Q&A Bridge",
+                        description="Forward Telegram bot questions to Knowledge Chat.",
+                        action_label="Test Webhook",
+                        is_active=True,
+                    ),
+                    AutomationPipeline(
+                        name="Email Summary Alerts",
+                        description="Send scheduled digests and alerts via Gmail.",
+                        action_label="Trigger Alert",
+                        is_active=False,
+                    ),
+                ]
+            )
+            db.commit()
 
 
 def get_db() -> Generator[Session, None, None]:
