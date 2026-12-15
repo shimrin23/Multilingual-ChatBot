@@ -135,8 +135,8 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
   }
 
   return (
-    <main className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
-      <div className="mx-auto max-w-3xl space-y-4">
+    <main className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:px-6 sm:py-4">
+      <div className="mx-auto max-w-3xl space-y-3">
         <div>
           <h1 className="text-base font-bold text-slate-900">Documents &amp; Web Import</h1>
           <p className="mt-0.5 text-xs text-slate-500">
@@ -145,10 +145,10 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
           </p>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Card 1: Document File Upload */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="mb-3 flex items-center gap-2.5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-2.5 flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sltb-50 text-sltb-700">
                 <FileUp className="h-4 w-4" />
               </div>
@@ -160,7 +160,7 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
               </div>
             </div>
 
-            <form onSubmit={handleFileSubmit} className="space-y-3">
+            <form onSubmit={handleFileSubmit} className="space-y-2.5">
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -169,7 +169,7 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
                 onDragLeave={() => setDragging(false)}
                 onDrop={handleDrop}
                 onClick={() => !uploading && fileInputRef.current?.click()}
-                className={`cursor-pointer rounded-xl border-2 border-dashed px-4 py-4 text-center transition-colors ${
+                className={`cursor-pointer rounded-xl border-2 border-dashed px-4 py-3 text-center transition-colors ${
                   dragging
                     ? "border-sltb-600 bg-sltb-50"
                     : "border-slate-300 bg-slate-50/70 hover:border-sltb-600/60 hover:bg-slate-50"
@@ -183,7 +183,7 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
                   disabled={uploading}
                   className="hidden"
                 />
-                <UploadCloud className="mx-auto mb-1.5 h-7 w-7 text-sltb-700" />
+                <UploadCloud className="mx-auto mb-1 h-6 w-6 text-sltb-700" />
                 {selectedFile ? (
                   <div>
                     <p className="truncate text-xs font-semibold text-slate-800">
@@ -205,32 +205,34 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
                 )}
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2">
-                <Tag className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <input
-                  type="text"
-                  value={uploadTag}
-                  onChange={(e) => setUploadTag(e.target.value)}
-                  placeholder="Knowledge Base tag (e.g. SLTB, HR, Study)"
-                  disabled={uploading}
-                  className="w-full bg-transparent text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none"
-                />
-              </div>
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2">
+                  <Tag className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <input
+                    type="text"
+                    value={uploadTag}
+                    onChange={(e) => setUploadTag(e.target.value)}
+                    placeholder="Knowledge Base tag (e.g. SLTB, HR, Study)"
+                    disabled={uploading}
+                    className="w-full bg-transparent text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none"
+                  />
+                </div>
 
-              <button
-                type="submit"
-                disabled={!selectedFile || uploading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-sltb-700 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sltb-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {uploading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Indexing &amp; Embedding...
-                  </>
-                ) : (
-                  "Upload & Save to Knowledge Base"
-                )}
-              </button>
+                <button
+                  type="submit"
+                  disabled={!selectedFile || uploading}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-sltb-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sltb-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Indexing...
+                    </>
+                  ) : (
+                    "Upload & Save to Knowledge Base"
+                  )}
+                </button>
+              </div>
             </form>
 
             {uploadStatus && (
@@ -259,8 +261,8 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
           </section>
 
           {/* Card 2: Web Page Summarizer & Importer */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="mb-3 flex items-center gap-2.5">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-2.5 flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sltb-50 text-sltb-700">
                 <Link2 className="h-4 w-4" />
               </div>
@@ -274,7 +276,7 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
               </div>
             </div>
 
-            <form onSubmit={handleUrlSubmit} className="space-y-3">
+            <form onSubmit={handleUrlSubmit} className="space-y-2.5">
               <input
                 type="url"
                 required
@@ -285,7 +287,7 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:border-sltb-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sltb-600/20"
               />
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
                 <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs">
                   <Globe className="h-3.5 w-3.5 text-slate-500" />
                   <select
@@ -313,25 +315,25 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
                     className="w-full bg-transparent font-medium text-slate-800 placeholder-slate-400 focus:outline-none"
                   />
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={loading || !url.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-sltb-700 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sltb-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Summarizing &amp; Saving...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Summarize &amp; Save to Knowledge Base
-                  </>
-                )}
-              </button>
+                <button
+                  type="submit"
+                  disabled={loading || !url.trim()}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-sltb-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sltb-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Summarizing...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      Summarize &amp; Save
+                    </>
+                  )}
+                </button>
+              </div>
             </form>
 
             {error && (
