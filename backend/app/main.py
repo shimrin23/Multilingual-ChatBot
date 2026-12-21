@@ -137,10 +137,11 @@ async def upload_document(
     file: UploadFile = File(...),
     language: str | None = Form(default=None),
     tag: str = Form(default="General"),
+    custom_filename: str | None = Form(default=None),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Extract text (with OCR fallback), chunk, embed, and store a procurement document."""
-    filename = file.filename or "untitled"
+    """Extract text (with OCR fallback), chunk, embed, and store a document."""
+    filename = (custom_filename.strip() if custom_filename else None) or file.filename or "untitled"
     file_bytes = await file.read()
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")

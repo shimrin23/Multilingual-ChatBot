@@ -28,6 +28,7 @@ services:
       - N8N_HOST=localhost
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-https://duplicate-semester-carefully-duncan.trycloudflare.com/}
       - GENERIC_TIMEZONE=Asia/Colombo
       - TZ=Asia/Colombo
     extra_hosts:
