@@ -26,16 +26,15 @@ import {
 export default function AutomationHubPage() {
   const [pipelines, setPipelines] = useState([]);
   const [loadingPipelines, setLoadingPipelines] = useState(true);
-  const [editingId, setEditingId] = useState(null);
-  const [webhookInput, setWebhookInput] = useState("");
-  const [runningId, setRunningId] = useState(null);
+  const [runningIds, setRunningIds] = useState([]);
   const [pipelineFeedback, setPipelineFeedback] = useState(null);
 
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newLabel, setNewLabel] = useState("Run Now");
-  const [newWebhook, setNewWebhook] = useState("");
+  const [showPipelineModal, setShowPipelineModal] = useState(false);
+  const [editingPipelineId, setEditingPipelineId] = useState(null);
+  const [formName, setFormName] = useState("");
+  const [formDesc, setFormDesc] = useState("");
+  const [formLabel, setFormLabel] = useState("Run Now");
+  const [formWebhook, setFormWebhook] = useState("");
 
   const [logs, setLogs] = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
@@ -76,24 +75,27 @@ export default function AutomationHubPage() {
     setPipelines((prev) => prev.map((p) => (p.id === pipe.id ? updated : p)));
   }
 
-  function startEditing(pipe) {
-    if (editingId === pipe.id) {
-      setEditingId(null);
-      return;
-    }
-    setEditingId(pipe.id);
-    setWebhookInput(pipe.webhook_url || "");
+  function openAddModal() {
+    setEditingPipelineId(null);
+    setFormName("");
+    setFormDesc("");
+    setFormLabel("Run Now");
+    setFormWebhook("");
+    setShowPipelineModal(true);
   }
 
-  async function handleSaveWebhook(pipeId) {
-    const updated = await updatePipeline(pipeId, { webhook_url: webhookInput });
-    setPipelines((prev) => prev.map((p) => (p.id === pipeId ? updated : p)));
-    setEditingId(null);
+  function openEditModal(pipe) {
+    setEditingPipelineId(pipe.id);
+    setFormName(pipe.name);
+    setFormDesc(pipe.description);
+    setFormLabel(pipe.action_label || "Run Now");
+    setFormWebhook(pipe.webhook_url || "");
+    setShowPipelineModal(true);
   }
 
   async function handleTrigger(pipe) {
-    setRunningId(pipe.id);
-    setPipelineFeedback(null);
+    if (runningIds.includes(pipe.id)) return;
+    setRunningIds((prev) => [...prev, pipe.id]);
     try {
       const res = await triggerPipeline(pipe.id, { pipeline: pipe.name });
       setPipelineFeedback({
@@ -103,32 +105,40 @@ export default function AutomationHubPage() {
     } catch (err) {
       setPipelineFeedback({ ok: false, text: `${pipe.name}: ${err.message}` });
     } finally {
-      setRunningId(null);
+      setRunningIds((prev) => prev.filter((id) => id !== pipe.id));
       await loadLogs();
     }
   }
 
-  async function handleAddPipeline(e) {
+  async function handleSavePipeline(e) {
     e.preventDefault();
-    if (!newName.trim() || !newDesc.trim()) return;
-    const created = await createPipeline({
-      name: newName,
-      description: newDesc,
-      action_label: newLabel || "Run Now",
-      webhook_url: newWebhook || null,
-      is_active: true,
-    });
-    setPipelines((prev) => [...prev, created]);
-    setNewName("");
-    setNewDesc("");
-    setNewLabel("Run Now");
-    setNewWebhook("");
-    setShowAddForm(false);
+    if (!formName.trim() || !formDesc.trim()) return;
+
+    const payload = {
+      name: formName.trim(),
+      description: formDesc.trim(),
+      action_label: formLabel.trim() || "Run Now",
+      webhook_url: formWebhook.trim(),
+    };
+
+    if (editingPipelineId) {
+      const updated = await updatePipeline(editingPipelineId, payload);
+      setPipelines((prev) => prev.map((p) => (p.id === editingPipelineId ? updated : p)));
+    } else {
+      const created = await createPipeline({
+        ...payload,
+        webhook_url: payload.webhook_url || null,
+        is_active: true,
+      });
+      setPipelines((prev) => [...prev, created]);
+    }
+    setShowPipelineModal(false);
   }
 
   async function handleDeletePipeline(pipeId) {
     await deletePipeline(pipeId);
     setPipelines((prev) => prev.filter((p) => p.id !== pipeId));
+    setShowPipelineModal(false);
   }
 
   async function handleClearLogs() {
@@ -174,7 +184,7 @@ export default function AutomationHubPage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowAddForm(true)}
+              onClick={openAddModal}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -236,44 +246,16 @@ export default function AutomationHubPage() {
                     <p className="text-[11px] leading-relaxed text-slate-500">
                       {pipe.description}
                     </p>
-
-                    {editingId === pipe.id && (
-                      <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                        <input
-                          type="url"
-                          value={webhookInput}
-                          onChange={(e) => setWebhookInput(e.target.value)}
-                          placeholder="http://localhost:5678/webhook/..."
-                          className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-[11px] focus:border-sltb-600 focus:outline-none"
-                        />
-                        <div className="flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleSaveWebhook(pipe.id)}
-                            className="rounded bg-sltb-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sltb-800"
-                          >
-                            Save URL
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePipeline(pipe.id)}
-                            className="text-[11px] text-red-600 hover:underline"
-                          >
-                            Delete card
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </div>
 
                   <div className="mt-3 flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleTrigger(pipe)}
-                      disabled={runningId === pipe.id}
+                      disabled={runningIds.includes(pipe.id)}
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 disabled:opacity-50"
                     >
-                      {runningId === pipe.id ? (
+                      {runningIds.includes(pipe.id) ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Play className="h-3 w-3 text-sltb-700" />
@@ -282,8 +264,8 @@ export default function AutomationHubPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => startEditing(pipe)}
-                      title="Configure Webhook URL"
+                      onClick={() => openEditModal(pipe)}
+                      title="Edit Pipeline"
                       className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
                     >
                       <Settings className="h-3.5 w-3.5" />
@@ -409,11 +391,11 @@ export default function AutomationHubPage() {
         </section>
       </div>
 
-      {/* Add Pipeline Modal Popup */}
-      {showAddForm && (
+      {/* Add / Edit Pipeline Modal Popup */}
+      {showPipelineModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-          onClick={() => setShowAddForm(false)}
+          onClick={() => setShowPipelineModal(false)}
         >
           <div
             className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
@@ -424,11 +406,13 @@ export default function AutomationHubPage() {
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sltb-50 text-sltb-700">
                   <Workflow className="h-3.5 w-3.5" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-900">Add n8n Pipeline</h3>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingPipelineId ? "Edit n8n Pipeline" : "Add n8n Pipeline"}
+                </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddForm(false)}
+                onClick={() => setShowPipelineModal(false)}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                 aria-label="Close popup"
               >
@@ -436,7 +420,7 @@ export default function AutomationHubPage() {
               </button>
             </div>
 
-            <form onSubmit={handleAddPipeline} className="space-y-2.5">
+            <form onSubmit={handleSavePipeline} className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-slate-700">
@@ -445,8 +429,8 @@ export default function AutomationHubPage() {
                   <input
                     type="text"
                     required
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
                     placeholder="Daily News Sync"
                     className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs focus:border-sltb-600 focus:bg-white focus:outline-none"
                   />
@@ -458,8 +442,8 @@ export default function AutomationHubPage() {
                   </label>
                   <input
                     type="text"
-                    value={newLabel}
-                    onChange={(e) => setNewLabel(e.target.value)}
+                    value={formLabel}
+                    onChange={(e) => setFormLabel(e.target.value)}
                     placeholder="Sync Now"
                     className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs focus:border-sltb-600 focus:bg-white focus:outline-none"
                   />
@@ -473,8 +457,8 @@ export default function AutomationHubPage() {
                 <input
                   type="text"
                   required
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
+                  value={formDesc}
+                  onChange={(e) => setFormDesc(e.target.value)}
                   placeholder="Fetch and index daily updates"
                   className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs focus:border-sltb-600 focus:bg-white focus:outline-none"
                 />
@@ -486,27 +470,42 @@ export default function AutomationHubPage() {
                 </label>
                 <input
                   type="url"
-                  value={newWebhook}
-                  onChange={(e) => setNewWebhook(e.target.value)}
+                  value={formWebhook}
+                  onChange={(e) => setFormWebhook(e.target.value)}
                   placeholder="http://localhost:5678/webhook/..."
                   className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs focus:border-sltb-600 focus:bg-white focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm(false)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-sltb-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-sltb-800"
-                >
-                  Save Pipeline
-                </button>
+              <div className="flex items-center justify-between gap-2 pt-1.5">
+                {editingPipelineId ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePipeline(editingPipelineId)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPipelineModal(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-sltb-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-sltb-800"
+                  >
+                    {editingPipelineId ? "Save Changes" : "Save Pipeline"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

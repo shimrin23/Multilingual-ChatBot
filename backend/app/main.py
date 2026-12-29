@@ -545,7 +545,7 @@ async def trigger_pipeline(
     # Translate localhost -> host.docker.internal is NOT needed here since FastAPI runs on host
     payload = body.payload if body else {"pipeline": row.name}
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=180.0) as client:
             resp = await client.post(row.webhook_url, json=payload)
         _record_log(
             db,

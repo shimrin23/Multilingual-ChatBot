@@ -49,13 +49,13 @@ def init_db() -> None:
                     AutomationPipeline(
                         name="Telegram Q&A Bridge",
                         description="Forward Telegram bot questions to Knowledge Chat.",
-                        action_label="Test Webhook",
+                        action_label="Get Data",
                         is_active=True,
                     ),
                     AutomationPipeline(
                         name="Email Summary Alerts",
                         description="Send scheduled digests and alerts via Gmail.",
-                        action_label="Trigger Alert",
+                        action_label="Send Summary",
                         is_active=False,
                     ),
                 ]
