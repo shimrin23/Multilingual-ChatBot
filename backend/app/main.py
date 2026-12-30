@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import hashlib
 from pathlib import Path
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
@@ -148,6 +149,28 @@ async def upload_document(
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
+    file_hash = hashlib.sha256(file_bytes).hexdigest()
+    existing = db.scalar(select(Document).where(Document.file_hash == file_hash))
+    if existing:
+        _record_log(
+            db,
+            event_type="file_upload",
+            source=filename,
+            status="skipped",
+            details=f"Duplicate of '{existing.filename}' (ID {existing.id})",
+        )
+        return {
+            "id": existing.id,
+            "filename": existing.filename,
+            "file_type": existing.file_type,
+            "tag": existing.tag,
+            "language": existing.language,
+            "page_count": existing.page_count,
+            "chunk_count": 0,
+            "ocr_pages": 0,
+            "duplicate": True,
+        }
+
     try:
         pages = extract_text_from_file(filename, file_bytes)
     except ValueError as exc:
@@ -182,6 +205,7 @@ async def upload_document(
         filename=filename,
         file_type=file_type,
         tag=clean_tag,
+        file_hash=file_hash,
         language=language,
         page_count=max(page_numbers) if page_numbers else None,
     )
@@ -217,6 +241,7 @@ async def upload_document(
         "page_count": doc.page_count,
         "chunk_count": len(chunks),
         "ocr_pages": ocr_pages,
+        "duplicate": False,
     }
 
 
