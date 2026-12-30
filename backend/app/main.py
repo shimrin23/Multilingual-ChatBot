@@ -13,6 +13,8 @@ from app.models import AutomationPipeline, Document, DocumentChunk, PipelineLog
 from app.schemas import (
     ChatRequest,
     ChatResponse,
+    DigestRequest,
+    DigestResponse,
     PipelineCreate,
     PipelineLogCreate,
     PipelineLogResponse,
@@ -545,7 +547,7 @@ async def trigger_pipeline(
     # Translate localhost -> host.docker.internal is NOT needed here since FastAPI runs on host
     payload = body.payload if body else {"pipeline": row.name}
     try:
-        async with httpx.AsyncClient(timeout=180.0) as client:
+        async with httpx.AsyncClient(timeout=300.0) as client:
             resp = await client.post(row.webhook_url, json=payload)
         _record_log(
             db,
@@ -570,3 +572,61 @@ async def trigger_pipeline(
         raise HTTPException(
             status_code=502, detail=f"Webhook call failed ({type(exc).__name__}): {exc}"
         ) from exc
+
+
+@app.post("/documents/digest", response_model=DigestResponse)
+async def generate_documents_digest(
+    request: DigestRequest | None = None,
+    db: Session = Depends(get_db),
+) -> DigestResponse:
+    """Summarize every indexed document by sampling initial chunks from each file."""
+    req = request or DigestRequest()
+    stmt = select(Document).order_by(Document.created_at.desc())
+    if req.tag:
+        stmt = stmt.where(Document.tag == req.tag)
+    docs = db.scalars(stmt).all()
+
+    if not docs:
+        return DigestResponse(
+            digest="No documents are currently in the Knowledge Base.",
+            document_count=0,
+            documents=[],
+        )
+
+    sections: list[str] = []
+    for doc in docs:
+        chunks = db.scalars(
+            select(DocumentChunk)
+            .where(DocumentChunk.document_id == doc.id)
+            .order_by(DocumentChunk.chunk_index.asc())
+            .limit(req.chunks_per_doc)
+        ).all()
+        excerpt = " ".join(c.content for c in chunks)[:700].strip()
+        sections.append(f"Document: {doc.filename} [Tag: {doc.tag}]\nExcerpt: {excerpt}")
+
+    combined_context = "\n\n---\n\n".join(sections)[:10000]
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a concise multilingual assistant. Summarize EVERY document listed "
+                "below by giving 1-2 short bullet points per document under its exact filename. "
+                f"Do not skip any document. Write your entire response in {req.language}."
+            ),
+        },
+        {"role": "user", "content": combined_context},
+    ]
+
+    try:
+        digest = await generate_chat_answer(messages)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Digest generation failed ({type(exc).__name__}): {exc}",
+        ) from exc
+
+    return DigestResponse(
+        digest=digest,
+        document_count=len(docs),
+        documents=[d.filename for d in docs],
+    )

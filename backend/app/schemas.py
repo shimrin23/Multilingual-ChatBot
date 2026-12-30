@@ -126,3 +126,19 @@ class PipelineTriggerRequest(BaseModel):
     """Optional JSON payload sent when triggering a saved n8n pipeline."""
 
     payload: dict = Field(default_factory=dict)
+
+
+class DigestRequest(BaseModel):
+    """Request payload for summarizing every document in the Knowledge Base."""
+
+    language: str = Field(default="English", description="Reply language: English, Sinhala, or Tamil.")
+    chunks_per_doc: int = Field(default=2, ge=1, le=5)
+    tag: str | None = Field(default=None, max_length=50)
+
+
+class DigestResponse(BaseModel):
+    """Multi-document digest across all indexed files."""
+
+    digest: str
+    document_count: int
+    documents: list[str]
