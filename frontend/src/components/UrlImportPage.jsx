@@ -73,11 +73,17 @@ export default function UrlImportPage({ onUpload, onIngestUrl, onChatWithTag }) 
     setUploadStatus("");
     try {
       const res = await onUpload(selectedFile, uploadTag.trim() || "Documents");
-      setUploadStatus(
-        `Indexed "${res.filename}" under [${res.tag}] (${res.chunk_count} chunks${
-          res.ocr_pages > 0 ? `, ${res.ocr_pages} OCR pages` : ""
-        }).`
-      );
+      if (res.duplicate) {
+        setUploadStatus(
+          `Skipped "${res.filename}" — already indexed under [${res.tag}].`
+        );
+      } else {
+        setUploadStatus(
+          `Indexed "${res.filename}" under [${res.tag}] (${res.chunk_count} chunks${
+            res.ocr_pages > 0 ? `, ${res.ocr_pages} OCR pages` : ""
+          }).`
+        );
+      }
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {

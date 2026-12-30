@@ -29,6 +29,18 @@ def init_db() -> None:
         )
         conn.execute(
             text(
+                "ALTER TABLE documents ADD COLUMN IF NOT EXISTS "
+                "file_hash VARCHAR(64)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_documents_file_hash "
+                "ON documents (file_hash)"
+            )
+        )
+        conn.execute(
+            text(
                 "ALTER TABLE automation_pipelines "
                 "ALTER COLUMN webhook_url DROP NOT NULL"
             )

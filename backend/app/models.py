@@ -18,6 +18,7 @@ class Document(Base):
     tag: Mapped[str] = mapped_column(
         String(50), nullable=False, server_default="General", index=True
     )
+    file_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     language: Mapped[str | None] = mapped_column(String(20), nullable=True)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
