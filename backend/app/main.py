@@ -5,7 +5,7 @@ import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pytesseract import TesseractNotFoundError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -150,8 +150,18 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
     file_hash = hashlib.sha256(file_bytes).hexdigest()
-    existing = db.scalar(select(Document).where(Document.file_hash == file_hash))
+    existing = db.scalar(
+        select(Document).where(
+            or_(
+                Document.file_hash == file_hash,
+                func.lower(Document.filename) == filename.lower(),
+            )
+        )
+    )
     if existing:
+        if existing.file_hash is None:
+            existing.file_hash = file_hash
+            db.commit()
         _record_log(
             db,
             event_type="file_upload",
